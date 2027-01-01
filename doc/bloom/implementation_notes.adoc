@@ -1,5 +1,5 @@
 [#implementation_notes]
-= Appendix B: Implementation Notes
+= Appendix C: Implementation Notes
 
 :idprefix: implementation_notes_
 

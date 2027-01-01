@@ -1,0 +1,125 @@
+[#size_estimation]
+= Appendix B: Estimation of the number of elements in a filter
+
+:idprefix: size_estimation_
+
+For a classical Bloom filter, the number of distinct elements inserted
+can be estimated from the number {small}stem:[B]{small-end} of bits set
+to one in the array as
+
+[.formula-center]
+{small}stem:[\displaystyle n\approx\frac{\ln\left(1-\frac{B}{m}\right)}
+{k\ln\left(1-\frac{1}{m}\right)}.]{small-end}
+
+This formula is obtained trivially from the expected value of
+{small}stem:[B]{small-end} as a function of {small}stem:[n]{small-end}:
+
+[.formula-center]
+{small}stem:[\displaystyle E[B\mid n\]=m\left(1-\left(1-\frac{1}{m}\right)^{kn}\right),]{small-end}
+
+which is derived, by virtue of the linearity of expectation, from a simple
+summation over the probabilities of each individual bit being set to one.
+More generally, if {small}stem:[p_i]{small-end} is the probability
+that a given one of the {small}stem:[k]{small-end} probes of the filter
+hits bit {small}stem:[i]{small-end}
+({small}stem:[1/m]{small-end} for classical Bloom filters), and assuming
+independent probes, we have
+
+[.formula-center]
+{small}stem:[\displaystyle E[B\mid n\]
+=\sum_{i=0}^{m-1}\left(1-(1-p_i)^{kn}\right).]{small-end}
+
+The latter formula is directly applicable to a
+`boost::bloom::filter<T, K, Subfilter, Stride>`, where each probe consists
+of an invocation of the subfilter on a randomly selected subarray.
+In this case, {small}stem:[p_i]{small-end} may depend on the position
+{small}stem:[i]{small-end} due to overlapping subarrays.
+
+Let {small}stem:[r]{small-end} be the number of subarrays
+and {small}stem:[c_i]{small-end} the number of subarrays containing
+bit {small}stem:[i]{small-end}. Then,
+
+[.formula-center]
+{small}stem:[\displaystyle p_i=\frac{c_i}{r}\text{HP},]{small-end}
+
+where {small}stem:[\text{HP}]{small-end} is the probability that
+the subfilter hits a given bit within its subarray:
+
+[.formula-center]
+{small}stem:[\displaystyle \text{HP}=1-\left(1-\frac{1}{b}\right)^{k'}]{small-end} for `block<Block, K'>`,
+
+[.formula-center]
+{small}stem:[\displaystyle \text{HP}=\frac{1}{b}]{small-end} for `multiblock<Block, K'>`,
+
+with {small}stem:[b]{small-end} the size of `Block` in bits.
+So we have
+
+[.formula-center]
+{small}stem:[\displaystyle E[B\mid n\]
+=\sum_{i=0}^{m-1}\left(1-\left(1-\frac{c_i}{r}\text{HP}\right)^{kn}\right).]{small-end}
+
+Instead of letting the summation run over all the bits of the array,
+it is much more efficient to group together those bits belonging
+to the same number of subarrays. Letting {small}stem:[N_c]{small-end}
+be the number of bits belonging to exactly {small}stem:[c]{small-end}
+subarrays and {small}stem:[C]{small-end} the maximum value of
+{small}stem:[c_i]{small-end}, we have
+
+[.formula-center]
+{small}stem:[\displaystyle E[B\mid n\]
+=\sum_{c=1}^{C}N_c
+\left(1-\left(1-\frac{c}{r}\text{HP}\right)^{kn}\right).]{small-end}
+
+Let {small}stem:[w]{small-end} be the size in bits of a subarray
+({small}stem:[b]{small-end} for `block`,
+{small}stem:[bk']{small-end} for `multiblock`) and
+{small}stem:[s]{small-end} the filter's stride expressed in bits.
+We denote by {small}stem:[A_c]{small-end} the number of bits belonging
+to _at least_ {small}stem:[c]{small-end} subarrays. Clearly, the
+maximum number of subarrays a bit can belong to is
+
+[.formula-center]
+{small}stem:[\displaystyle C=\min\left(r,\left\lceil\frac{w}{s}\right\rceil\right),]{small-end}
+
+hence {small}stem:[A_{C+1}=0]{small-end}.
+For {small}stem:[1\leq c\leq C]{small-end}, consider the intersection
+of any {small}stem:[c]{small-end} consecutive subarrays. This is
+a segment of size
+
+[.formula-center]
+{small}stem:[\displaystyle d_c=w-(c-1)s.]{small-end}
+
+There are {small}stem:[r-c+1]{small-end} such segments, whose
+starting positions are {small}stem:[s]{small-end} bits apart
+and whose union has size {small}stem:[A_c]{small-end}.
+The first segment contributes {small}stem:[d_c]{small-end} bits to the union and
+each subsequent one contributes {small}stem:[\min(s,d_c)]{small-end}
+additional bits not previously counted, hence
+
+[.formula-center]
+{small}stem:[\displaystyle A_c=d_c+(r-c)\min(s,d_c).]{small-end}
+
+Since the number {small}stem:[N_c]{small-end} of bits belonging
+to _exactly_ {small}stem:[c]{small-end} subarrays is
+{small}stem:[A_c-A_{c+1}]{small-end}, we finally obtain
+
+[.formula-center]
+{small}stem:[\displaystyle E[B\mid n\]
+=\sum_{c=1}^{C}(A_c-A_{c+1})
+\left(1-\left(1-\frac{c}{r}\text{HP}\right)^{kn}\right).]{small-end}
+
+The number of terms in this summation is bounded by
+{small}stem:[\lceil w/s\rceil]{small-end}, independently of the
+capacity {small}stem:[m]{small-end} of the filter. 
+In the presence of overlapping subarrays, the equation above
+cannot in general be solved for {small}stem:[n]{small-end}
+in terms of elementary functions. However, since
+{small}stem:[E[B\mid n\]]{small-end} is monotonically increasing
+with {small}stem:[n]{small-end}, a numerical solution by bisection
+is feasible. This is the method used in this case by
+`xref:filter_size_estimation[boost::bloom::filter::estimated_size]`.
+
+Note that size estimation for a Bloom filter, regardless of the
+method used, becomes increasingly inaccurate as the filter
+approaches saturation. In the limit, no meaningful estimate
+can be obtained when all the bits in the array are set to one.

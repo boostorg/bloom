@@ -76,4 +76,4 @@ In general, the use of overlapping improves (decreases) FPR by a factor ranging 
 
 {small}stem:[\text{FPR}_{\text{block}}(n,m,b,s,k,k')]{small-end} and {small}stem:[\text{FPR}_\text{multiblock}(n,m,b,s,k,k')]{small-end}
 are the formulas used by the implementation of
-`xref:filter_fpr_estimation[boost::filter::fpr_for]`.
+`xref:filter_fpr_estimation[boost::bloom::filter::fpr_for]`.
