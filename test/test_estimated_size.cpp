@@ -18,7 +18,6 @@
 
 using namespace test_utilities;
 
-
 template<typename Filter>
 void test_estimated_size()
 {
