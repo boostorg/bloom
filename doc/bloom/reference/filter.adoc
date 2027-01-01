@@ -116,9 +116,10 @@ public:
   allocator_type xref:#filter_get_allocator[get_allocator]() const noexcept;
 
   // capacity
+  size_type xref:#filter_size_estimation[estimated_size]() const noexcept;
   size_type xref:#filter_capacity_2[capacity]() const noexcept;
   static size_type xref:#filter_capacity_estimation[capacity_for](size_type n, double fpr);
-  static double xref:#filter_fpr_estimation[fpr_for](size_type n,size_type m)
+  static double xref:#filter_fpr_estimation[fpr_for](size_type n,size_type m);
 
   // data access
   boost::span<unsigned char>       xref:#filter_array[array]() noexcept;
@@ -503,6 +504,22 @@ Returns:;; `*this`.
 
 === Capacity
 
+==== Size estimation
+
+[listing,subs="+macros,+quotes"]
+----
+size_type estimated_size() const noexcept;
+----
+
+[horizontal]
+Postconditions:;; `estimated_size() == 0` if the filter is empty. +
+`estimated_size() == std::numeric_limits<size_type>::max()` if
+`capacity() != 0` and all the bits of the internal array are set to one.
+Returns:;; An estimate of the number of distinct elements inserted
+into the filter, based on the number of bits set to one in its
+internal array.
+Complexity:;; Linear in `capacity()`.
+
 ==== Capacity
 
 [listing,subs="+macros,+quotes"]
@@ -666,7 +683,7 @@ otherwise, changes the value of each bit in the internal array with the result o
 doing a logical AND operation of that bit and the corresponding one in `x`.
 
 [horizontal]
-Preconditions:;; The `Hash` objects of `x` and `y` are equivalent.
+Preconditions:;; The `Hash` objects of `*this` and `x` are equivalent.
 Returns:;; `*this`;
 Exception Safety:;; Strong.
 
@@ -732,7 +749,7 @@ template<typename ForwardIterator, typename F>
   void may_contain(ForwardIterator first, ForwardIterator last, F f) const;
 ----
 
-Equivalent to `for( ; first != last; ++first) f(*first, xref:may_contain[may_contain](*first))`.
+Equivalent to `for( ; first != last; ++first) f(*first, xref:filter_may_contain[may_contain](*first))`.
 
 The range `[first, last)` is processed in chunks
 of size xref:filter_bulk_may_contain_size[bulk_may_contain_size] using internal
