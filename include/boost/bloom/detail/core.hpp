@@ -1,6 +1,6 @@
 /* Common base for all boost::bloom::filter instantiations.
  *
- * Copyright 2025 Joaquin M Lopez Munoz.
+ * Copyright 2025-2026 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -162,6 +162,20 @@ constexpr std::size_t gcd_pow2(std::size_t x,std::size_t p)
 constexpr double constexpr_ldexp_1_positive(int exp)
 {
   return exp==0?1.0:2.0*constexpr_ldexp_1_positive(exp-1);
+}
+
+constexpr double max_size_t_as_double()
+{
+  using size_t_limits=std::numeric_limits<std::size_t>;
+  using double_limits=std::numeric_limits<double>;
+
+  return
+    size_t_limits::digits<=double_limits::digits?
+      (double)(size_t_limits::max)():
+      (double)(size_t_limits::max)()
+        /* ensure value is portably castable back to std::size_t */
+        -constexpr_ldexp_1_positive(
+          size_t_limits::digits-double_limits::digits);
 }
 
 inline unsigned int unchecked_countr_zero(std::uint64_t x)
@@ -387,6 +401,67 @@ public:
   allocator_type get_allocator()const noexcept
   {
     return al();
+  }
+
+  std::size_t estimated_size()const noexcept
+  {
+    constexpr auto        max_size_t=(std::numeric_limits<std::size_t>::max)();
+    constexpr std::size_t b=used_value_size*CHAR_BIT;
+
+    std::size_t m=capacity(),
+                B=occupancy();
+         if(m==0)return 0;
+    else if(B==m)return max_size_t;
+    else if(B==0)return 0;
+
+    if(stride==used_value_size||range()==1){
+      /* In this case, estimated_occupancy reduces to
+       * B ~ m * (1 - (1 - HP*b/m)^kn)
+       * and we can solve analytically.
+       */
+
+      double q=Subfilter::hp(b)/range();
+      if(q>=1.0)return 1;
+      double n=std::round(std::log1p(-(double)B/m)/k/std::log1p(-q));
+      return n<=1.0?
+        1:
+        n>max_size_t_as_double()? 
+          max_size_t:
+          static_cast<std::size_t>(n);
+    }
+
+    std::size_t lo=0,
+                hi=1;
+    double      Blo,
+                Bhi=estimated_occupancy(hi);
+    while(Bhi<B){
+      lo=hi;
+      Blo=Bhi;
+      if(hi>max_size_t/2){
+        hi=max_size_t;
+        Bhi=estimated_occupancy(hi);
+        if(Bhi<B)return max_size_t;
+        break;
+      }
+      else{
+        hi*=2;
+        Bhi=estimated_occupancy(hi);
+      }
+    }
+    while(hi-lo>1){
+      size_type mid=lo+(hi-lo)/2;
+      double    Bmid=estimated_occupancy(mid);
+      if(Bmid<B){
+        lo=mid;
+        Blo=Bmid;
+      }
+      else{
+        hi=mid;
+        Bhi=Bmid;
+      }
+    }
+
+    return lo!=0&&B-Blo<=Bhi-B?lo:hi;
   }
 
   std::size_t capacity()const noexcept
@@ -758,24 +833,50 @@ private:
     return rng?rng*stride+(used_value_size-stride):0;
   }
 
+  std::size_t occupancy()const noexcept
+  {
+    auto        a=array();
+    auto        p=a.data();
+    std::size_t n=a.size(),
+                res=0;
+    for(;n>=sizeof(std::uint64_t);n-=sizeof(std::uint64_t)){
+      std::uint64_t x;
+      std::memcpy(&x,p,sizeof(x));
+      res+=(std::size_t)core::popcount(x);
+      p+=sizeof(x);
+    }
+    for(;n;--n)res+=(std::size_t)core::popcount(*p++);
+    return res;
+  }
+
+  double estimated_occupancy(std::size_t n)const noexcept
+  {
+    constexpr std::size_t s=stride*CHAR_BIT,
+                          b=used_value_size*CHAR_BIT;
+    std::size_t r=range();
+    if(r==0||n==0)return 0.0;
+
+    const double hp=Subfilter::hp(b);
+    double       res=0.0;
+    std::size_t  prev=0;
+    for(std::size_t c=(std::min)(r,1+(b-1)/s);c;--c){
+      std::size_t d=b-(c-1)*s,
+                  a=d+(r-c)*(std::min)(s,d);
+      double q=(double)c/r*hp;
+      res+=(a-prev)*(q>=1.0?1.0:-std::expm1((double)K*n*std::log1p(-q)));
+      prev=a;
+    }
+
+    return res;
+  }
+
   static std::size_t unadjusted_capacity_for(std::size_t n,double fpr)
   {
-    using size_t_limits=std::numeric_limits<std::size_t>;
-    using double_limits=std::numeric_limits<double>;
-
     BOOST_ASSERT(fpr>=0.0&&fpr<=1.0);
     if(n==0)return fpr==1.0?0:1;
 
-    constexpr double eps=1.0/(double)(size_t_limits::max)();
-    constexpr double max_size_t_as_double=
-      size_t_limits::digits<=double_limits::digits?
-      (double)(size_t_limits::max)():
-      (double)(size_t_limits::max)()
-        /* ensure value is portably castable back to std::size_t */
-        -constexpr_ldexp_1_positive(
-          size_t_limits::digits-double_limits::digits);
-
-    const double c_max=max_size_t_as_double/n;
+    constexpr double eps=1.0/(double)(std::numeric_limits<std::size_t>::max)();
+    const double     c_max=max_size_t_as_double()/n;
 
     /* Capacity of a classical Bloom filter as a lower bound:
      * c = k / -log(1 - fpr^(1/k)).

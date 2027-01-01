@@ -1,4 +1,4 @@
-/* Copyright 2025 Joaquin M Lopez Munoz.
+/* Copyright 2025-2026 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -10,8 +10,8 @@
 #define BOOST_BLOOM_BLOCK_HPP
 
 #include <boost/bloom/detail/block_base.hpp>
+#include <boost/bloom/detail/block_formulas.hpp>
 #include <boost/bloom/detail/block_ops.hpp>
-#include <boost/bloom/detail/block_fpr_base.hpp>
 #include <cstddef>
 #include <cstdint>
 
@@ -20,7 +20,7 @@ namespace bloom{
 
 template<typename Block,std::size_t K>
 struct block:
-  public detail::block_fpr_base<K>,
+  public detail::block_formulas<K>,
   private detail::block_base<Block,K>
 {
   static constexpr std::size_t k=K;
