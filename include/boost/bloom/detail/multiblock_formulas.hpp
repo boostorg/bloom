@@ -1,4 +1,4 @@
-/* Copyright 2025-2026 Joaquin M Lopez Munoz.
+/* Copyright 2025-2027 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -19,14 +19,14 @@ namespace detail{
 template<std::size_t K>
 struct multiblock_formulas
 {
-  static double fpr(std::size_t i,std::size_t w)
+  static double fpr(std::size_t i,std::size_t w_eff)
   {
-    return std::pow(1.0-std::pow(1.0-(double)K/w,(double)i),(double)K);
+    return std::pow(1.0-std::pow(1.0-(double)K/w_eff,(double)i),(double)K);
   }
 
-  static double hp(std::size_t b)
+  static double hp(std::size_t w)
   {
-    return (double)K/b;
+    return (double)K/w; /* w=K*b, so HP=1/b */
   }
 };
 

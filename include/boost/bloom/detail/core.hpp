@@ -1,6 +1,6 @@
 /* Common base for all boost::bloom::filter instantiations.
  *
- * Copyright 2025-2026 Joaquin M Lopez Munoz.
+ * Copyright 2025-2027 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -406,7 +406,7 @@ public:
   std::size_t estimated_size()const noexcept
   {
     constexpr auto        max_size_t=(std::numeric_limits<std::size_t>::max)();
-    constexpr std::size_t b=used_value_size*CHAR_BIT;
+    constexpr std::size_t w=used_value_size*CHAR_BIT;
 
     std::size_t m=capacity(),
                 B=occupancy();
@@ -416,13 +416,13 @@ public:
 
     if(stride==used_value_size||range()==1){
       /* In this case, estimated_occupancy reduces to
-       * B ~ m * (1 - (1 - HP*b/m)^kn)
+       * B ~ m * (1 - (1 - HP/r)^kn)
        * and we can solve analytically.
        */
 
-      double q=Subfilter::hp(b)/range();
-      if(q>=1.0)return 1;
-      double n=std::round(std::log1p(-(double)B/m)/k/std::log1p(-q));
+      double p=Subfilter::hp(w)/range();
+      if(p>=1.0)return 1;
+      double n=std::round(std::log1p(-(double)B/m)/k/std::log1p(-p));
       return n<=1.0?
         1:
         n>max_size_t_as_double()? 
@@ -852,19 +852,21 @@ private:
   double estimated_occupancy(std::size_t n)const noexcept
   {
     constexpr std::size_t s=stride*CHAR_BIT,
-                          b=used_value_size*CHAR_BIT;
+                          w=used_value_size*CHAR_BIT;
     std::size_t r=range();
     if(r==0||n==0)return 0.0;
 
-    const double hp=Subfilter::hp(b);
-    double       res=0.0;
-    std::size_t  prev=0;
-    for(std::size_t c=(std::min)(r,1+(b-1)/s);c;--c){
-      std::size_t d=b-(c-1)*s,
-                  a=d+(r-c)*(std::min)(s,d);
-      double q=(double)c/r*hp;
-      res+=(a-prev)*(q>=1.0?1.0:-std::expm1((double)K*n*std::log1p(-q)));
-      prev=a;
+    const double      hp=Subfilter::hp(w);
+    const std::size_t C=(std::min)(r,1+(w-1)/s);
+    double            res=0.0;
+    std::size_t       Ac_next=0; /* A_{C+1} */
+    for(std::size_t c=C;c;--c){
+      std::size_t dc=w-(c-1)*s,
+                  Ac=dc+(r-c)*(std::min)(s,dc),
+                  Nc=Ac-Ac_next;
+      double p=(double)c/r*hp;
+      res+=Nc*(p>=1.0?1.0:-std::expm1((double)K*n*std::log1p(-p)));
+      Ac_next=Ac;
     }
 
     return res;
@@ -919,14 +921,14 @@ private:
 
   static double fpr_for_c(double c)
   {
-    constexpr std::size_t w=(2*used_value_size-stride)*CHAR_BIT;
-    const double          lambda=w*k/c;
+    constexpr std::size_t w_eff=(2*used_value_size-stride)*CHAR_BIT;
+    const double          lambda=w_eff*k/c;
     const double          loglambda=std::log(lambda);
     double                res=0.0;
     double                deltap=0.0;
     for(int i=0;i<1000;++i){
       double poisson=std::exp(i*loglambda-lambda-std::lgamma(i+1));
-      double delta=poisson*subfilter::fpr(i,w);
+      double delta=poisson*subfilter::fpr(i,w_eff);
       double resn=res+delta;
 
       /* The terms of this summation are unimodal, so we check we're on the

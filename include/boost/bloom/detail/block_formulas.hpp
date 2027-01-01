@@ -1,4 +1,4 @@
-/* Copyright 2025-2026 Joaquin M Lopez Munoz.
+/* Copyright 2025-2027 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -19,14 +19,14 @@ namespace detail{
 template<std::size_t K>
 struct block_formulas
 {
-  static double fpr(std::size_t i,std::size_t w)
+  static double fpr(std::size_t i,std::size_t w_eff)
   {
-    return std::pow(1.0-std::pow(1.0-1.0/w,(double)K*i),(double)K);
+    return std::pow(1.0-std::pow(1.0-1.0/w_eff,(double)K*i),(double)K);
   }
 
-  static double hp(std::size_t b)
+  static double hp(std::size_t w)
   {
-    return 1.0-std::pow(1.0-1.0/b,(double)K);
+    return 1.0-std::pow(1.0-1.0/w,(double)K);
   }
 };
 
