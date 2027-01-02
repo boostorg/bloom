@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <boost/assert.hpp>
+#include <boost/bloom/detail/integer_pow.hpp>
 #include <boost/bloom/detail/mulx64.hpp>
+#include <boost/bloom/detail/occupancy.hpp>
 #include <boost/bloom/detail/sse2.hpp>
 #include <boost/config.hpp>
 #include <boost/core/allocator_traits.hpp>
@@ -477,6 +479,25 @@ public:
     return used_array_size(rng)*CHAR_BIT;
   }
 
+  double fpr()const noexcept
+  {
+    constexpr std::size_t w=used_value_size*CHAR_BIT;
+    std::size_t r=range();
+    if(r==0)return 1.0;
+
+    if(kp==1&&stride==used_value_size){
+      /* perf optimization for classical Bloom filter */
+      return detail::integer_pow((double)occupancy()/capacity(),k);
+    }
+
+    const unsigned char* p=ar.array;
+    double               res=0.0;
+    for(std::size_t i=0;i<r;++i,p+=stride){
+      res+=subfilter::mp(p,w);
+    }
+    return detail::integer_pow(res/r,k);
+  }
+
   static double fpr_for(std::size_t n,std::size_t m)
   {
     return m==0?1.0:n==0?0.0:fpr_for_c((double)m/n);
@@ -783,7 +804,7 @@ private:
        * filter_array::data.
        */
 
-      static struct {unsigned char x=-1;}
+      static struct {unsigned char x=UCHAR_MAX;}
       dummy[space_for(hash_strategy{0}.range())];
 
       return {nullptr,array_for(reinterpret_cast<unsigned char*>(&dummy))};
@@ -835,18 +856,8 @@ private:
 
   std::size_t occupancy()const noexcept
   {
-    auto        a=array();
-    auto        p=a.data();
-    std::size_t n=a.size(),
-                res=0;
-    for(;n>=sizeof(std::uint64_t);n-=sizeof(std::uint64_t)){
-      std::uint64_t x;
-      std::memcpy(&x,p,sizeof(x));
-      res+=(std::size_t)core::popcount(x);
-      p+=sizeof(x);
-    }
-    for(;n;--n)res+=(std::size_t)core::popcount(*p++);
-    return res;
+    auto a=array();
+    return detail::occupancy(a.data(),a.size());
   }
 
   double estimated_occupancy(std::size_t n)const noexcept
@@ -926,7 +937,7 @@ private:
     const double          loglambda=std::log(lambda);
     double                res=0.0;
     double                deltap=0.0;
-    for(int i=0;i<1000;++i){
+    for(std::size_t i=0;i<1000;++i){
       double poisson=std::exp(i*loglambda-lambda-std::lgamma(i+1));
       double delta=poisson*subfilter::fpr(i,w_eff);
       double resn=res+delta;
@@ -947,8 +958,8 @@ private:
      */
 
     return (std::max)(
-      std::pow((double)res,(double)k),
-      std::pow(1.0-std::exp(-(double)k_total/c),(double)k_total));
+      detail::integer_pow((double)res,k),
+      detail::integer_pow(1.0-std::exp(-(double)k_total/c),k_total));
   }
 
   BOOST_FORCEINLINE bool get(const unsigned char* p,std::uint64_t hash)const

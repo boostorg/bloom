@@ -1,4 +1,4 @@
-/* Copyright 2025 Joaquin M Lopez Munoz.
+/* Copyright 2025-2027 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -9,6 +9,7 @@
 #include <boost/core/lightweight_test.hpp>
 #include <boost/mp11/algorithm.hpp>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <new>
 #include <string>
@@ -38,9 +39,9 @@ struct throwing_allocator
 };
 
 template<typename Filter>
-double measure_fpr(Filter&& f,std::size_t n)
+double measure_fpr(Filter& f,std::size_t n)
 {
-  using value_type=typename std::remove_reference<Filter>::type::value_type;
+  using value_type=typename Filter::value_type;
 
   value_factory<value_type> fac;
   std::size_t               res=0;
@@ -74,10 +75,30 @@ void test_fpr()
     for(int i=1;i<=max_fpr_exp;++i){
       std::size_t n=(std::size_t)std::pow(10.0,(double)(i+1));
       double      target_fpr=std::pow(10,(double)-i);
-      double      measured_fpr=measure_fpr(filter(n,target_fpr),n);
-      double      err=measured_fpr/target_fpr;
-      BOOST_TEST_LE(err,2.5);
+      filter      f(n,target_fpr);
+      double      measured_fpr=measure_fpr(f,n);
+      double      estimated_fpr=f.fpr();
+
+      BOOST_TEST_LE(
+        std::fabs(estimated_fpr-measured_fpr),
+        5*std::sqrt(estimated_fpr*(1.0-estimated_fpr)/n));
+      BOOST_TEST_LE(measured_fpr/target_fpr,2.5);
     }
+  }
+
+  BOOST_TEST_EQ(filter(0).fpr(),1.0);
+  {
+    filter f(10000);
+    BOOST_TEST_EQ(f.fpr(),0.0);
+
+    auto a=f.array();
+    std::memset(a.data(),0x55,a.size());
+    /* every block is half full: FPR = 2^(-kk`) */
+    BOOST_TEST_EQ(
+      f.fpr(),std::ldexp(1.0,-(int)(filter::k*filter::subfilter::k)));
+
+    std::memset(a.data(),0xff,a.size());
+    BOOST_TEST_EQ(f.fpr(),1.0); /* full filter */
   }
 
   BOOST_TEST_EQ(filter::fpr_for(0,1),0.0);
