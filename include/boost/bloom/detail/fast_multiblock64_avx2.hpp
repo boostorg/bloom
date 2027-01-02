@@ -1,4 +1,4 @@
-/* Copyright 2025-2026 Joaquin M Lopez Munoz.
+/* Copyright 2025-2027 Joaquin M Lopez Munoz.
  * Distributed under the Boost Software License, Version 1.0.
  * (See accompanying file LICENSE_1_0.txt or copy at
  * http://www.boost.org/LICENSE_1_0.txt)
@@ -43,7 +43,7 @@ struct fast_multiblock64:detail::multiblock_formulas<K>
 
   static BOOST_FORCEINLINE void mark(value_type& x,std::uint64_t hash)
   {
-    for(int i=0;i<k/8;++i){
+    for(std::size_t i=0;i<k/8;++i){
       mark_m256ix2(x[i],hash,8);
       hash=detail::mulx64(hash);
     }
@@ -55,7 +55,7 @@ struct fast_multiblock64:detail::multiblock_formulas<K>
   static BOOST_FORCEINLINE bool check(const value_type& x,std::uint64_t hash)
   {
     bool res=true;
-    for(int i=0;i<k/8;++i){
+    for(std::size_t i=0;i<k/8;++i){
       res&=check_m256ix2(x[i],hash,8);
       hash=detail::mulx64(hash);
     }
